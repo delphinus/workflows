@@ -60,43 +60,6 @@ jobs:
           client-id: ${{ inputs.client-id }}
           private-key: ${{ secrets.private-key }}
 
-      # Creating a release through the REST API also creates its tag. When the
-      # commits since the previous release change a workflow file, GitHub then
-      # requires the `workflows:write` permission, which the App deliberately
-      # lacks (it would let a leaked key rewrite workflows). Creating the tag
-      # through the refs API does not need it. So tag every merged release PR
-      # here first; release-please then attaches the release to the existing
-      # tag. Only the root package (".") is handled.
-      - name: Tag merged release PRs
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          CONFIG_FILE: ${{ inputs.config-file }}
-          MANIFEST_FILE: ${{ inputs.manifest-file }}
-        run: |
-          gh pr list --repo "${GITHUB_REPOSITORY}" --state merged \
-            --label 'autorelease: pending' --json number,mergeCommit \
-            --jq '.[] | "\(.number) \(.mergeCommit.oid)"' |
-          while read -r number sha; do
-            [ -n "${sha}" ] || continue
-            version=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${MANIFEST_FILE}?ref=${sha}" \
-              --jq '.content' | base64 -d | jq -r '.["."] // empty')
-            if [ -z "${version}" ]; then
-              echo "::warning::#${number}: no version for \".\" in ${MANIFEST_FILE}; leaving it to release-please"
-              continue
-            fi
-            include_v=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${CONFIG_FILE}?ref=${sha}" \
-              --jq '.content' | base64 -d | jq -r '."include-v-in-tag" // true')
-            tag="${version}"
-            [ "${include_v}" = false ] || tag="v${version}"
-            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
-              echo "#${number}: ${tag} already exists"
-              continue
-            fi
-            gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref="refs/tags/${tag}" -f sha="${sha}" >/dev/null
-            echo "#${number}: created ${tag} at ${sha}"
-          done
-
       - name: Run release-please
         id: release
         uses: googleapis/release-please-action@v5
