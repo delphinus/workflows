@@ -47,6 +47,8 @@ The App is used instead of `GITHUB_TOKEN` because PRs and tags created with `GIT
          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
    ```
 
+Before running release-please, the workflow creates the tag for any merged release PR itself, through the refs API. If release-please created the release and its tag in one REST call, GitHub would require the `workflows:write` permission whenever the commits since the previous release change a workflow file, and the App does not have that permission on purpose. release-please then attaches the release to the existing tag.
+
 The workflow outputs `release_created`, `tag_name`, and `version`, so a later job in the same workflow can run only when a release was made. Workflows triggered by `push: tags` also run, because the tag is created by the App.
 
 ## conventional-commits
