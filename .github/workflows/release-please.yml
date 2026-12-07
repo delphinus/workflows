@@ -1,0 +1,69 @@
+name: release-please
+
+# Reusable workflow: runs release-please as the release GitHub App.
+#
+# release-please keeps a release PR open that bumps the version and
+# CHANGELOG.md from the Conventional Commits merged into the default branch.
+# Merging the PR creates the tag and the GitHub release.
+#
+# It acts as a GitHub App instead of GITHUB_TOKEN because PRs and tags created
+# with GITHUB_TOKEN do not trigger workflows: the release PR would get no CI,
+# and workflows that run on the new tag (uploads, formula updates, builds)
+# would not start.
+
+on:
+  workflow_call:
+    inputs:
+      client-id:
+        description: Client ID of the release GitHub App
+        required: true
+        type: string
+      config-file:
+        description: Path to the release-please config file
+        required: false
+        type: string
+        default: release-please-config.json
+      manifest-file:
+        description: Path to the release-please manifest file
+        required: false
+        type: string
+        default: .release-please-manifest.json
+    secrets:
+      private-key:
+        description: Private key of the release GitHub App
+        required: true
+    outputs:
+      release_created:
+        description: "'true' if a release was created in this run"
+        value: ${{ jobs.release-please.outputs.release_created }}
+      tag_name:
+        description: Tag of the release created in this run
+        value: ${{ jobs.release-please.outputs.tag_name }}
+      version:
+        description: Version of the release created in this run
+        value: ${{ jobs.release-please.outputs.version }}
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Create GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.private-key }}
+
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          manifest-file: ${{ inputs.manifest-file }}
